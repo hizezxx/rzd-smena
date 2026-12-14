@@ -4,7 +4,7 @@
 
 Я разработал «Смену» для учебного проекта по практике в ОАО «РЖД». В качестве примера я собрал журнал дежурств информационного отдела. На нём можно проверить, как ведут себя одни и те же элементы в списке сотрудников, в диалоге и в сводке на компьютере и телефоне.
 
-[Библиотека и макеты в Figma](https://www.figma.com/design/u8HHfXG4NHraLIQ90ayMXJ/) · [Интерактивный прототип](https://www.figma.com/proto/u8HHfXG4NHraLIQ90ayMXJ/Journal?page-id=0%3A1&node-id=4-19378&starting-point-node-id=4%3A19378&scaling=scale-down&content-scaling=fixed) · [Описание REST API](api.md)
+[Исходный код на GitHub](https://github.com/hizezxx/rzd-smena) · [Библиотека и макеты в Figma](https://www.figma.com/design/u8HHfXG4NHraLIQ90ayMXJ/) · [Интерактивный прототип](https://www.figma.com/proto/u8HHfXG4NHraLIQ90ayMXJ/Journal?page-id=0%3A1&node-id=4-19378&starting-point-node-id=4%3A19378&scaling=scale-down&content-scaling=fixed) · [Описание REST API](api.md)
 
 Все имена, рабочие посты, расписание и отметки в примере вымышлены. Журнал работает локально, без подключения к системам компании. Я использовал его для проверки интерфейса. Для кадрового учёта и расчёта рабочего времени он не предназначен.
 
