@@ -2,7 +2,7 @@
 
 Учебный электронный журнал посещаемости для старосты и куратора группы. Вариант К2-04. В приложении две вымышленные группы. Можно отметить студентов на паре, записать причину пропуска и выгрузить сводку по датам.
 
-[Макеты и прототип в Figma](https://www.figma.com/design/u8HHfXG4NHraLIQ90ayMXJ/Journal?node-id=3-606) · [Компоненты](https://www.figma.com/design/u8HHfXG4NHraLIQ90ayMXJ/Journal?node-id=3-2) · [Описание REST API](api.md)
+[Макеты и библиотека компонентов в Figma](https://www.figma.com/design/u8HHfXG4NHraLIQ90ayMXJ/) · [Кликабельный прототип](https://www.figma.com/proto/u8HHfXG4NHraLIQ90ayMXJ/Journal?page-id=0%3A1&node-id=4-19378&starting-point-node-id=4%3A19378&scaling=scale-down&content-scaling=fixed) · [Описание REST API](api.md)
 
 ## Запуск
 
