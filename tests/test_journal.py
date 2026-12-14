@@ -58,47 +58,51 @@ class JournalApiTest(unittest.TestCase):
         self.assertEqual(status, 200, content)
         return content
 
-    def put(self, lesson, body):
-        return self.request("PUT", f"/api/v1/attendance?lesson={lesson}", body)
+    def put(self, slot, body):
+        return self.request("PUT", f"/api/v1/attendance?slot={slot}", body)
 
-    def make_marks(self, group=1):
+    def make_marks(self, sector=1):
         return [
-            {"student_id": item["id"], "status": "present", "reason": ""}
-            for item in self.get(f"students?group={group}")
+            {"employee_id": item["id"], "status": "present", "reason": ""}
+            for item in self.get(f"employees?sector={sector}")
         ]
 
     def test_rosters_and_timetable(self):
-        self.assertEqual(self.get("groups"), [{"id": 1, "name": "ИСП-31"}, {"id": 2, "name": "ИСП-32"}])
-        lesson_ids = set()
-        for group in (1, 2):
-            students = self.get(f"students?group={group}")
-            self.assertTrue(14 <= len(students) <= 18)
-            names = [student["name"] for student in students]
+        self.assertEqual(self.get("sectors"), [{"id": 1, "name": "Поддержка"}, {"id": 2, "name": "Сети"}])
+        slot_ids = set()
+        for sector in (1, 2):
+            employees = self.get(f"employees?sector={sector}")
+            size = {1: 16, 2: 15}[sector]
+            self.assertEqual(len(employees), size)
+            self.assertEqual([employee["id"] for employee in employees], list(range(sector * 100 + 1, sector * 100 + size + 1)))
+            names = [employee["name"] for employee in employees]
             self.assertEqual(names, sorted(names))
             for day, size in (("2026-12-15", 3), ("2026-12-19", 2), ("2026-12-20", 0)):
-                lessons = self.get(f"schedule?group={group}&date={day}")
-                self.assertEqual(len(lessons), size)
-                for number, lesson in enumerate(lessons, 1):
-                    self.assertEqual(set(lesson), {"id", "number", "subject", "start", "end", "room", "teacher"})
-                    self.assertEqual(lesson["number"], number)
-                    self.assertRegex(lesson["start"], r"^\d{2}:\d{2}$")
-                    self.assertLess(lesson["start"], lesson["end"])
-                    self.assertNotIn(lesson["id"], lesson_ids)
-                    lesson_ids.add(lesson["id"])
+                slots = self.get(f"schedule?sector={sector}&date={day}")
+                self.assertEqual(len(slots), size)
+                for number, slot in enumerate(slots, 1):
+                    self.assertEqual(set(slot), {"id", "number", "task", "start", "end", "location", "lead"})
+                    self.assertEqual(slot["number"], number)
+                    expected_times = (("08:00", "11:00"), ("11:00", "13:00"), ("14:00", "17:00"))
+                    self.assertEqual((slot["start"], slot["end"]), expected_times[number - 1])
+                    self.assertNotIn(slot["id"], slot_ids)
+                    slot_ids.add(slot["id"])
 
     def test_seed_dates_and_missing_attendance(self):
-        for group in (1, 2):
-            stats = self.get(f"summary?group={group}&from=2026-12-01&to=2026-12-15")
-            self.assertEqual(stats["lessons"], 35)
+        for sector in (1, 2):
+            stats = self.get(f"summary?sector={sector}&from=2026-12-01&to=2026-12-15")
+            self.assertEqual(stats["slots"], 35)
             self.assertEqual(stats["days"][0]["date"], "2026-12-01")
             self.assertEqual(stats["days"][-1]["date"], "2026-12-15")
             for status in ("present", "late", "absent", "excused"):
                 self.assertTrue(any(day[status] > 0 for day in stats["days"]))
-            lessons = self.get(f"schedule?group={group}&date=2026-12-15")
-            self.assertEqual(self.get(f"attendance?lesson={lessons[0]['id']}")["version"], 1)
-            self.assertEqual(self.get(f"attendance?lesson={lessons[1]['id']}"), {"version": 0, "marks": []})
+            slots = self.get(f"schedule?sector={sector}&date=2026-12-15")
+            first = self.get(f"attendance?slot={slots[0]['id']}")
+            self.assertEqual(first["version"], 1)
+            self.assertIn("Выезд в филиал", [mark["reason"] for mark in first["marks"]])
+            self.assertEqual(self.get(f"attendance?slot={slots[1]['id']}"), {"version": 0, "marks": []})
 
-    def test_sunday_seed_uses_first_lesson_on_saturday(self):
+    def test_sunday_seed_uses_first_slot_on_saturday(self):
         journal = Journal(self.data / "sunday", today=date(2026, 12, 20))
         first, second = schedule(1, date(2026, 12, 19))
         self.assertEqual(journal.attendance(first["id"])["version"], 1)
@@ -106,13 +110,13 @@ class JournalApiTest(unittest.TestCase):
 
     def test_save_reload_and_aggregate_inclusive_dates(self):
         marks = self.make_marks()
-        marks[0].update(status="excused", reason="Участие в олимпиаде")
+        marks[0].update(status="excused", reason="Выезд в филиал")
         marks[1].update(status="late")
         marks[2].update(status="absent")
         first = schedule(1, date(2026, 12, 16))[0]["id"]
         second = schedule(1, date(2026, 12, 17))[0]["id"]
-        for lesson in (first, second):
-            status, content, headers = self.put(lesson, {"version": 0, "marks": marks})
+        for slot in (first, second):
+            status, content, headers = self.put(slot, {"version": 0, "marks": marks})
             self.assertEqual(status, 200, content)
             self.assertEqual(content, {"version": 1, "marks": marks})
             self.assertEqual(headers["Cache-Control"], "no-store")
@@ -120,69 +124,69 @@ class JournalApiTest(unittest.TestCase):
         status, content, _ = self.put(first, {"version": 1, "marks": marks})
         self.assertEqual(status, 200, content)
         self.assertEqual(content["version"], 2)
-        self.assertEqual(content, self.get(f"attendance?lesson={first}"))
+        self.assertEqual(content, self.get(f"attendance?slot={first}"))
         reopened = Journal(self.data, today=date(2026, 12, 17))
         self.assertEqual(reopened.attendance(first), content)
-        stats = self.get("summary?group=1&from=2026-12-16&to=2026-12-17")
-        self.assertEqual(stats["lessons"], 2)
-        self.assertEqual(stats["students"][0]["excused"], 2)
-        self.assertEqual(stats["students"][1]["late"], 2)
-        self.assertEqual(stats["students"][2]["absent"], 1)
+        stats = self.get("summary?sector=1&from=2026-12-16&to=2026-12-17")
+        self.assertEqual(stats["slots"], 2)
+        self.assertEqual(stats["employees"][0]["excused"], 2)
+        self.assertEqual(stats["employees"][1]["late"], 2)
+        self.assertEqual(stats["employees"][2]["absent"], 1)
         self.assertEqual([row["date"] for row in stats["days"]], ["2026-12-16", "2026-12-17"])
         totals = [sum(row[key] for key in ("present", "late", "absent", "excused")) for row in stats["days"]]
         self.assertEqual(sum(totals), 2 * len(marks))
 
-    def test_zero_summary_contains_all_students_without_other_group(self):
-        stats = self.get("summary?group=2&from=2026-12-16&to=2026-12-20")
-        self.assertEqual(stats["lessons"], 0)
+    def test_zero_summary_contains_all_employees_without_other_sector(self):
+        stats = self.get("summary?sector=2&from=2026-12-16&to=2026-12-20")
+        self.assertEqual(stats["slots"], 0)
         self.assertEqual(stats["days"], [])
         self.assertEqual(
-            stats["students"],
-            [student | dict.fromkeys(("present", "late", "absent", "excused"), 0) for student in self.get("students?group=2")],
+            stats["employees"],
+            [employee | dict.fromkeys(("present", "late", "absent", "excused"), 0) for employee in self.get("employees?sector=2")],
         )
 
     def test_invalid_attendance_is_atomic(self):
-        lesson = schedule(1, date(2026, 12, 16))[0]["id"]
+        slot = schedule(1, date(2026, 12, 16))[0]["id"]
         marks = self.make_marks()
         samples = {
             "неполный список": marks[1:],
-            "повторяющийся студент": [marks[1], *marks[1:]],
-            "студент другой группы": [self.make_marks(2)[0], *marks[1:]],
+            "повторяющийся сотрудник": [marks[1], *marks[1:]],
+            "сотрудник другого сектора": [self.make_marks(2)[0], *marks[1:]],
             "неизвестный статус": [marks[0] | {"status": "other"}, *marks[1:]],
-            "уважительная причина отсутствует": [marks[0] | {"status": "excused", "reason": "  "}, *marks[1:]],
+            "причина отсутствует": [marks[0] | {"status": "excused", "reason": "  "}, *marks[1:]],
             "слишком длинная причина": [marks[0] | {"status": "excused", "reason": "я" * 121}, *marks[1:]],
             "причина у присутствующего": [marks[0] | {"reason": "Семейные обстоятельства"}, *marks[1:]],
         }
         for label, sample in samples.items():
             with self.subTest(case=label):
-                status, content, _ = self.put(lesson, {"version": 0, "marks": sample})
+                status, content, _ = self.put(slot, {"version": 0, "marks": sample})
                 self.assertEqual(status, 400, content)
                 self.assertTrue(content["error"])
-        self.assertEqual(self.get(f"attendance?lesson={lesson}"), {"version": 0, "marks": []})
+        self.assertEqual(self.get(f"attendance?slot={slot}"), {"version": 0, "marks": []})
 
     def test_concurrent_save_returns_single_conflict(self):
         marks = self.make_marks()
-        lesson = schedule(1, date(2026, 12, 16))[0]["id"]
+        slot = schedule(1, date(2026, 12, 16))[0]["id"]
         barrier = Barrier(2, timeout=3)
 
         def save():
             barrier.wait()
-            return self.put(lesson, {"version": 0, "marks": marks})
+            return self.put(slot, {"version": 0, "marks": marks})
 
         with ThreadPoolExecutor(max_workers=2) as executor:
             requests = (executor.submit(save), executor.submit(save))
             responses = [future.result(timeout=5) for future in requests]
         self.assertEqual(sorted(status for status, _, _ in responses), [200, 409])
-        self.assertEqual(self.get(f"attendance?lesson={lesson}")["version"], 1)
+        self.assertEqual(self.get(f"attendance?slot={slot}")["version"], 1)
 
     def test_invalid_query_and_unsafe_static_requests(self):
         cases = {
             "/api/v1/unknown": 404,
-            "/api/v1/students?group=99": 404,
-            "/api/v1/students?group=1&group=2": 400,
-            "/api/v1/schedule?group=1&date=2026-02-29": 400,
-            "/api/v1/summary?group=1&from=2026-12-31&to=2026-12-01": 400,
-            "/api/v1/attendance?lesson=1": 404,
+            "/api/v1/employees?sector=99": 404,
+            "/api/v1/employees?sector=1&sector=2": 400,
+            "/api/v1/schedule?sector=1&date=2026-02-29": 400,
+            "/api/v1/summary?sector=1&from=2026-12-31&to=2026-12-01": 400,
+            "/api/v1/attendance?slot=1": 404,
             "/private.txt": 404,
             "/../outside.json": 404,
             "/%2E%2E/outside.json": 404,
@@ -207,12 +211,12 @@ class JournalApiTest(unittest.TestCase):
         reason = "Вымышленная причина проверки"
         marks = self.make_marks()
         marks[0].update(status="excused", reason=reason)
-        lesson = schedule(1, date(2026, 12, 16))[0]["id"]
-        self.put(lesson, {"version": 0, "marks": marks})
-        self.request("GET", "/api/v1/groups?personal=FictionalName")
+        slot = schedule(1, date(2026, 12, 16))[0]["id"]
+        self.put(slot, {"version": 0, "marks": marks})
+        self.request("GET", "/api/v1/sectors?personal=FictionalName")
         entries = self.log_output.getvalue()
         self.assertIn("attendance: 200", entries)
-        self.assertIn("groups: 400", entries)
+        self.assertIn("sectors: 400", entries)
         self.assertNotIn(reason, entries)
         self.assertNotIn("FictionalName", entries)
-        self.assertNotIn(str(lesson), entries)
+        self.assertNotIn(str(slot), entries)

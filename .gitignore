@@ -12,3 +12,6 @@ PRODUCT.md
 DESIGN.md
 .DS_Store
 Thumbs.db
+node_modules/
+storybook-static/
+.playwright-cli/

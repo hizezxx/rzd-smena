@@ -1,4 +1,4 @@
-"""Локальный HTTP-сервер электронного журнала К2-04."""
+"""Локальный HTTP-сервер журнала дежурств П2-05."""
 
 import argparse
 import json
@@ -13,7 +13,7 @@ from pathlib import Path
 from threading import Timer
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from demo import GROUPS, lesson_details, schedule
+from demo import SECTORS, slot_details, schedule
 from storage import InvalidMarks, Journal, VersionConflict
 
 
@@ -30,11 +30,11 @@ STATIC_TYPES = {
     ".json": "application/json; charset=utf-8",
 }
 ROUTES = {
-    "/api/v1/groups": ("groups", ()),
-    "/api/v1/students": ("students", ("group",)),
-    "/api/v1/schedule": ("schedule", ("group", "date")),
-    "/api/v1/attendance": ("attendance", ("lesson",)),
-    "/api/v1/summary": ("summary", ("group", "from", "to")),
+    "/api/v1/sectors": ("sectors", ()),
+    "/api/v1/employees": ("employees", ("sector",)),
+    "/api/v1/schedule": ("schedule", ("sector", "date")),
+    "/api/v1/attendance": ("attendance", ("slot",)),
+    "/api/v1/summary": ("summary", ("sector", "from", "to")),
 }
 
 
@@ -138,30 +138,30 @@ class JournalHandler(BaseHTTPRequestHandler):
 
     def dispatch(self, method, parameters):
         journal = self.server.journal
-        if self.operation == "groups":
-            return journal.groups()
+        if self.operation == "sectors":
+            return journal.sectors()
         if self.operation == "attendance":
-            lesson_id = parse_id(parameters["lesson"])
-            details = lesson_details(lesson_id)
+            slot_id = parse_id(parameters["slot"])
+            details = slot_details(slot_id)
             if details is None:
-                raise RequestError(404, "Занятие не найдено.")
+                raise RequestError(404, "Интервал не найден.")
             if method == "PUT":
-                group_id, day = details
-                return journal.save_attendance(lesson_id, group_id, day, self.read_json())
-            return journal.attendance(lesson_id)
+                sector_id, day = details
+                return journal.save_attendance(slot_id, sector_id, day, self.read_json())
+            return journal.attendance(slot_id)
 
-        group_id = parse_id(parameters["group"])
-        if group_id not in GROUPS:
-            raise RequestError(404, "Группа не найдена.")
-        if self.operation == "students":
-            return journal.students(group_id)
+        sector_id = parse_id(parameters["sector"])
+        if sector_id not in SECTORS:
+            raise RequestError(404, "Сектор не найден.")
+        if self.operation == "employees":
+            return journal.employees(sector_id)
         if self.operation == "schedule":
-            return schedule(group_id, parse_date(parameters["date"]))
+            return schedule(sector_id, parse_date(parameters["date"]))
 
         start, end = parse_date(parameters["from"]), parse_date(parameters["to"])
         if start > end:
             raise RequestError(400, "Начальная дата должна быть раньше конечной или совпадать с ней.")
-        return journal.summary(group_id, start, end)
+        return journal.summary(sector_id, start, end)
 
     def read_json(self):
         sizes = self.headers.get_all("Content-Length", [])
@@ -241,7 +241,7 @@ class JournalHandler(BaseHTTPRequestHandler):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Электронный журнал посещаемости К2-04")
+    parser = argparse.ArgumentParser(description="Смена — журнал дежурств П2-05")
     parser.add_argument("--port", type=int, default=8765, help="порт локального сервера (по умолчанию 8765)")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data", help="папка базы данных и журнала событий")
     parser.add_argument("--open", action="store_true", help="открыть журнал в браузере")
@@ -263,7 +263,7 @@ def main(argv=None):
         parser.exit(1, f"Не удалось запустить журнал: {error}\n")
 
     address = f"http://{HOST}:{args.port}/"
-    print(f"Электронный журнал запущен. Адрес: {address}", flush=True)
+    print(f"Журнал дежурств запущен. Адрес: {address}", flush=True)
     logger.info("Сервер запущен на локальном порту %s", args.port)
     if args.open:
         browser = Timer(0.15, webbrowser.open, args=(address,))

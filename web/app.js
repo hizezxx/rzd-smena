@@ -5,19 +5,19 @@ import {journal, totals, rows, summary} from './templates.js';
 import {icon as i} from './icons.js';
 
 const $ = selector => document.querySelector(selector);
-const view = $('#view'), modal = $('#modal'), group = $('#group');
+const view = $('#view'), modal = $('#modal'), sector = $('#group');
 const today = dayKey();
 const s = {
   day: new Date().getDay() === 0 ? shiftDay(today,-1) : today,
-  group: 1, index: 0, page: 'journal', from: shiftDay(today,-13), to: today,
-  students: [], lessons: [], marks: new Map(), undo: [], search: '', filter: '',
+  sector: 1, index: 0, page: 'journal', from: shiftDay(today,-13), to: today,
+  employees: [], slots: [], marks: new Map(), undo: [], search: '', filter: '',
   version: 0, dirty: false, saving: false, byMiss:false
 };
 let noticeTimer, generation=0;
 $('#journal').insertAdjacentHTML('afterbegin',i('notebook-tabs'));
 $('#summary').insertAdjacentHTML('afterbegin',i('chart-no-axes-column'));
 $('#group-prefix').innerHTML=i('users-round');
-group.insertAdjacentHTML('afterend',i('chevron-down',16));
+sector.insertAdjacentHTML('afterend',i('chevron-down',16));
 
 function announce(text) {
   const box=$('#notice');
@@ -34,8 +34,8 @@ function displayError(error, retry) {
 function confirmDiscard() {
   if (!s.dirty) return Promise.resolve(true);
   return new Promise(resolve=>{
-    modal.innerHTML = `<h2 id="modal-title">Покинуть ведомость?</h2>
-      <p>В этой паре есть несохранённые отметки. При переходе они будут потеряны.</p>
+    modal.innerHTML = `<h2 id="modal-title">Покинуть интервал?</h2>
+      <p>В этом интервале есть несохранённые отметки. При переходе они будут потеряны.</p>
       <div class="modal-actions"><button class="plain" id="stay" autofocus>Остаться</button>
       <button class="danger" id="leave">Выйти без сохранения</button></div>`;
     modal.returnValue='';
@@ -63,37 +63,37 @@ async function load(patch={}) {
   const token=++generation;
   const direction=patch.index<s.index || patch.day<s.day || (patch.page==='journal' && s.page==='summary') ? -1:1;
   Object.assign(s, {dirty:false, undo:[], search:'',filter:''}, patch);
-  group.value=String(s.group);
+  sector.value=String(s.sector);
   for(const name of ['journal','summary']) {
     if(name===s.page) $('#'+name).setAttribute('aria-current','page');
     else $('#'+name).removeAttribute('aria-current');
   }
   $('#notice').textContent='';
-  $('.skip').textContent=s.page==='journal'?'К ведомости':'К сводке';
-  document.title=`Перекличка · ${s.page==='journal'?'Журнал':'Сводка'} · ${group.selectedOptions[0].textContent}`;
+  $('.skip').textContent=s.page==='journal'?'К журналу':'К сводке';
+  document.title=`Смена · ${s.page==='journal'?'Журнал дежурств':'Сводка дежурств'} · ${sector.selectedOptions[0].textContent}`;
   plotSize.disconnect();
   view.innerHTML='<div class="message" role="status">Загружаем данные…</div>';
   try {
     if (s.page==='summary') {
-      const report=await request('summary',{group:s.group,from:s.from,to:s.to});
+      const report=await request('summary',{sector:s.sector,from:s.from,to:s.to});
       if (token!==generation) return;
       s.report=report;
       view.innerHTML=summary(s);
       if ($('.plot')) plotSize.observe($('.plot'));
     } else {
-      const [students,lessons]=await Promise.all([
-        request('students',{group:s.group}),request('schedule',{group:s.group,date:s.day})
+      const [employees,slots]=await Promise.all([
+        request('employees',{sector:s.sector}),request('schedule',{sector:s.sector,date:s.day})
       ]);
       if(token!==generation) return;
-      s.students=students;
-      s.lessons=lessons;
-      if(!lessons[s.index]) s.index=0;
-      const data=lessons.length ? await request('attendance',{lesson:lessons[s.index].id}) : {marks:[],version:0};
+      s.employees=employees;
+      s.slots=slots;
+      if(!slots[s.index]) s.index=0;
+      const data=slots.length ? await request('attendance',{slot:slots[s.index].id}) : {marks:[],version:0};
       if(token!==generation) return;
-      s.marks=new Map(data.marks.map(m=>[m.student_id,m]));
+      s.marks=new Map(data.marks.map(m=>[m.employee_id,m]));
       s.version=data.version;
       view.innerHTML=journal(s);
-      if(lessons.length) updateSheet();
+      if(slots.length) updateSheet();
     }
     window.scrollTo(0,0);
     enterSection(s.page,direction);
@@ -110,7 +110,7 @@ function updateSheet() {
   $('#search').value=s.search;
   $('#totals').innerHTML=totals(s);
   $('#save-error').replaceChildren();
-  $('#fill').disabled=s.marks.size===s.students.length || s.saving;
+  $('#fill').disabled=s.marks.size===s.employees.length || s.saving;
   $('#undo').disabled=!s.undo.length || s.saving;
   $('#save').disabled=!s.dirty || s.saving;
   $('#save').classList.toggle('saved', Boolean(!s.dirty && s.version));
@@ -128,20 +128,20 @@ function change(next, focus) {
 function apply(id, status, reason='') {
   const next=new Map(s.marks);
   const before=$(`[data-id="${id}"][aria-pressed=true]`)?.getBoundingClientRect();
-  next.set(id,{student_id:id,status,reason});
+  next.set(id,{employee_id:id,status,reason});
   const target=`[data-id="${id}"][data-mark="${status}"]`;
   change(next,target);
   moveMark(before,$(target));
 }
 function editReason(id) {
-  const student=s.students.find(p=>p.id===id);
+  const employee=s.employees.find(p=>p.id===id);
   const old=s.marks.get(id)?.reason||'';
   modal.innerHTML=`<form id="reason-form" novalidate>
     <div class="dialog-heading"><h2 id="modal-title">Причина отсутствия</h2>
     <button type="button" class="square" id="close" aria-label="Закрыть">${i('x',20)}</button></div>
-    <p>${esc(student.name)} · ${esc(group.selectedOptions[0].textContent)}</p>
-    <label for="reason">Уважительная причина</label>
-    <textarea id="reason" autofocus required maxlength="120" rows="3" placeholder="Например, участие в олимпиаде" aria-describedby="reason-error">${esc(old)}</textarea>
+    <p>${esc(employee.name)} · ${esc(sector.selectedOptions[0].textContent)}</p>
+    <label for="reason">Причина</label>
+    <textarea id="reason" autofocus required maxlength="120" rows="3" placeholder="Выезд в филиал" aria-describedby="reason-error">${esc(old)}</textarea>
     <div class="reason-help"><span id="reason-error" role="alert"></span><span id="counter">${old.length} / 120</span></div>
     <div class="modal-actions"><button class="plain" type="button" id="cancel">Отмена</button>
     <button class="primary" type="submit">Применить</button></div></form>`;
@@ -170,9 +170,9 @@ function editReason(id) {
 }
 async function save() {
   if(s.saving || !s.dirty) return;
-  if(countMarks(s.students,s.marks).none) {
+  if(countMarks(s.employees,s.marks).none) {
     s.filter='none'; s.search=''; updateSheet();
-    $('#save-error').textContent='Заполните оставшиеся строки. Показаны студенты без отметки.';
+    $('#save-error').textContent='Заполните оставшиеся строки. Показаны сотрудники без отметки.';
     $('.tools').scrollIntoView({block:'center'});
     return;
   }
@@ -181,11 +181,11 @@ async function save() {
   updateSheet();
   let error;
   try {
-    const data=await request('attendance',{lesson:s.lessons[s.index].id},
+    const data=await request('attendance',{slot:s.slots[s.index].id},
       {version:s.version,marks:Array.from(s.marks.values())});
     s.version=data.version;
     s.dirty=false; s.undo=[];
-    announce('Ведомость сохранена');
+    announce('Отметки сохранены');
   } catch(e) {error=e;}
   finally {
     s.saving=false;
@@ -201,8 +201,8 @@ async function save() {
 }
 
 function download() {
-  const name=group.selectedOptions[0].textContent;
-  const csv=toCSV(s.report.students,name,s.from,s.to);
+  const name=sector.selectedOptions[0].textContent;
+  const csv=toCSV(s.report.employees,name,s.from,s.to);
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   link.download=`${name}_${s.from}_${s.to}.csv`;
@@ -218,10 +218,10 @@ const actions={
   today:()=>changeDay(dayKey()), back:()=>load({page:'journal'}), reload:()=>load(),
   save, export:download,
   fill:()=>{
-    const next=fillRemaining(s.students,s.marks);
+    const next=fillRemaining(s.employees,s.marks);
     const added=next.size-s.marks.size;
     s.filter='';s.search='';change(next);
-    announce(`Добавлено отметок «На месте» — ${added}. Сохраните ведомость.`);
+    announce(`Добавлено отметок «На месте» — ${added}. Сохраните отметки.`);
   },
   undo:()=>{
     if(!s.undo.length) return;
@@ -244,7 +244,7 @@ view.addEventListener('click',e=>{
   if(!button || button.disabled || s.saving) return;
   const d=button.dataset;
   if(d.action) actions[d.action]();
-  if(d.lesson!==undefined && +d.lesson!==s.index) load({index:+d.lesson});
+  if(d.slot!==undefined && +d.slot!==s.index) load({index:+d.slot});
   if(d.mark) {
     if(d.mark==='excused') editReason(+d.id);
     else if(s.marks.get(+d.id)?.status!==d.mark) apply(+d.id,d.mark);
@@ -261,7 +261,7 @@ view.addEventListener('input',e=>{
   if(e.target.id==='search'){s.search=e.target.value; updateRows();}
   if(e.target.closest('#period')) {
     const pending=$('#from').value!==s.from || $('#to').value!==s.to;
-    $('[data-action="export"]').disabled=pending || !s.report.lessons;
+    $('[data-action="export"]').disabled=pending || !s.report.slots;
     $('#period-error').textContent=pending?'Нажмите «Показать», чтобы применить новый период.':'';
   }
 });
@@ -279,21 +279,21 @@ view.addEventListener('submit',e=>{
   if(from>to) {$('#period-error').textContent='Дата начала должна быть не позже даты окончания.';return;}
   load({from,to});
 });
-group.onchange=()=>{
-  const number=Number(group.value);
-  group.value=String(s.group);
-  if(number!==s.group) load({group:number,index:0});
+sector.onchange=()=>{
+  const number=Number(sector.value);
+  sector.value=String(s.sector);
+  if(number!==s.sector) load({sector:number,index:0});
 };
-for(const key of ['journal','summary']) $('#'+key).onclick=()=>{if(s.page!==key && !group.disabled) load({page:key});};
+for(const key of ['journal','summary']) $('#'+key).onclick=()=>{if(s.page!==key && !sector.disabled) load({page:key});};
 window.addEventListener('beforeunload',event=>{
   if(s.dirty){event.preventDefault();event.returnValue=true;}
 });
 async function start() {
   try {
-    const groups=await request('groups');
-    group.replaceChildren(...groups.map(a=>new Option(a.name,String(a.id))));
-    group.disabled=false;
-    await load({group:groups[0].id});
+    const sectors=await request('sectors');
+    sector.replaceChildren(...sectors.map(a=>new Option(a.name,String(a.id))));
+    sector.disabled=false;
+    await load({sector:sectors[0].id});
   } catch(error) {displayError(error,start);}
 }
 start();

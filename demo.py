@@ -1,12 +1,12 @@
-"""Учебные материалы для журнала К2-04. Все имена вымышлены."""
+"""Демонстрационное расписание дежурств П2-05. Сотрудники и места вымышлены."""
 
 from datetime import date, timedelta
 from random import Random
 
 
-GROUPS = {
+SECTORS = {
     1: (
-        "ИСП-31",
+        "Поддержка",
         [
             "Белов Артём", "Власова Полина", "Гончаров Илья", "Денисова Вера",
             "Ершов Матвей", "Игнатьева Алиса", "Королёв Тимофей", "Лапина Софья",
@@ -15,7 +15,7 @@ GROUPS = {
         ],
     ),
     2: (
-        "ИСП-32",
+        "Сети",
         [
             "Абрамова Яна", "Быков Руслан", "Волков Иван", "Грачева Ева",
             "Дроздов Максим", "Жукова Дарья", "Зайцев Кирилл", "Ким Виктория",
@@ -25,81 +25,83 @@ GROUPS = {
     ),
 }
 
-SUBJECTS = (
-    ("Проектирование баз данных", "204", "И. А. Крылова"),
-    ("Разработка веб-приложений", "307", "Д. В. Марков"),
-    ("Тестирование программного обеспечения", "212", "Л. С. Волкова"),
-    ("Операционные системы", "310", "А. П. Захаров"),
-    ("Информационная безопасность", "205", "Н. О. Мельникова"),
-    ("Профессиональный английский", "114", "Т. Е. Павлова"),
-    ("Математическое моделирование", "201", "С. И. Данилов"),
-    ("Сопровождение программных систем", "304", "В. Н. Ларионова"),
+TASKS = (
+    ("Обработка заявок", "Пост «Север»", "И. А. Крылова"),
+    ("Проверка рабочих мест", "Пост «Речной»", "Д. В. Марков"),
+    ("Сверка оборудования", "Узел «Маяк»", "Л. С. Волкова"),
+    ("Диагностика рабочих мест", "Пост «Озёрный»", "А. П. Захаров"),
+    ("Проверка сетевых узлов", "Узел «Сосны»", "Н. О. Мельникова"),
+    ("Обновление учётных записей", "Пост «Запад»", "Т. Е. Павлова"),
+    ("Мониторинг сети", "Узел «Горизонт»", "С. И. Данилов"),
+    ("Проверка резервных копий", "Узел «Ключ»", "В. Н. Ларионова"),
 )
 
-TIMES = (("08:30", "10:00"), ("10:15", "11:45"), ("12:05", "13:35"))
+TIMES = (("08:00", "11:00"), ("11:00", "13:00"), ("14:00", "17:00"))
 WEEK = {
-    1: ((0, 1, 2), (3, 5, 1), (6, 2, 4), (0, 7, 5), (1, 3, 4), (7, 6), ()),
-    2: ((6, 2, 4), (0, 7, 5), (4, 1, 3), (2, 0, 1), (3, 5, 1), (6, 7), ()),
+    1: ((3, 5, 1), (0, 1, 2), (6, 2, 4), (0, 7, 5), (1, 3, 4), (7, 6), ()),
+    2: ((6, 2, 4), (6, 4, 2), (4, 1, 3), (2, 0, 1), (3, 5, 1), (6, 7), ()),
 }
 
 
-def schedule(group, day):
-    lessons = []
-    for number, subject_index in enumerate(WEEK[group][day.weekday()], 1):
-        subject, room, teacher = SUBJECTS[subject_index]
+def schedule(sector, day):
+    slots = []
+    for number, task_index in enumerate(WEEK[sector][day.weekday()], 1):
+        task, location, lead = TASKS[task_index]
         start, end = TIMES[number - 1]
-        lessons.append({
-            "id": (day.toordinal() * 2 + group - 1) * 3 + number,
+        slots.append({
+            "id": (day.toordinal() * 2 + sector - 1) * 3 + number,
             "number": number,
-            "subject": subject,
+            "task": task,
             "start": start,
             "end": end,
-            "room": room,
-            "teacher": teacher,
+            "location": location,
+            "lead": lead,
         })
-    return lessons
+    return slots
 
 
-def lesson_details(lesson_id):
-    if lesson_id < 1:
+def slot_details(slot_id):
+    if slot_id < 1:
         return None
-    ordinal, group_index = divmod((lesson_id - 1) // 3, 2)
+    ordinal, sector_index = divmod((slot_id - 1) // 3, 2)
     if not 1 <= ordinal <= date.max.toordinal():
         return None
     day = date.fromordinal(ordinal)
-    group = group_index + 1
-    if not any(lesson["id"] == lesson_id for lesson in schedule(group, day)):
+    sector = sector_index + 1
+    if not any(slot["id"] == slot_id for slot in schedule(sector, day)):
         return None
-    return group, day
+    return sector, day
 
 
-def attendance_examples(today, group, student_ids):
-    rng = Random(today.toordinal() * 2 + group)
-    reasons = ("Плановый приём у врача", "Участие в олимпиаде", "По семейным обстоятельствам")
+def attendance_examples(today, sector, employee_ids):
+    rng = Random(today.toordinal() * 2 + sector)
+    reasons = ("Плановый приём у врача", "Выезд в филиал", "По семейным обстоятельствам")
     first_day = today - timedelta(days=14)
     example_day = today - timedelta(days=1) if today.weekday() == 6 else today
     for offset in range(15):
         day = first_day + timedelta(days=offset)
-        lessons = schedule(group, day)
+        slots = schedule(sector, day)
         if day == example_day:
-            lessons = lessons[:1]
-            excused, absent, late = rng.sample(student_ids, 3)
+            slots = slots[:1]
+            excused, absent, late = rng.sample(employee_ids, 3)
         else:
-            excused = rng.choice(student_ids) if rng.random() < 0.32 else None
-            absent = rng.choice(student_ids) if rng.random() < 0.48 else None
+            excused = rng.choice(employee_ids) if rng.random() < 0.32 else None
+            absent = rng.choice(employee_ids) if rng.random() < 0.48 else None
             late = None
         reason = rng.choice(reasons)
-        for lesson in lessons:
+        if day == example_day:
+            reason = "Выезд в филиал"
+        for slot in slots:
             marks = []
-            for student_id in student_ids:
+            for employee_id in employee_ids:
                 status = "present"
-                if student_id == excused:
+                if employee_id == excused:
                     status = "excused"
-                elif student_id == late:
+                elif employee_id == late:
                     status = "late"
-                elif student_id == absent or rng.random() < 0.018:
+                elif employee_id == absent or rng.random() < 0.018:
                     status = "absent"
-                elif rng.random() < (0.075 if lesson["number"] == 1 else 0.025):
+                elif rng.random() < (0.075 if slot["number"] == 1 else 0.025):
                     status = "late"
-                marks.append((student_id, status, reason if status == "excused" else ""))
-            yield lesson["id"], day.isoformat(), marks
+                marks.append((employee_id, status, reason if status == "excused" else ""))
+            yield slot["id"], day.isoformat(), marks
